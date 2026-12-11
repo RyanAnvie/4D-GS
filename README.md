@@ -137,3 +137,8 @@ outputs/                             Locally generated runs (Git-ignored)
 ```
 
 See [data formats](docs/DATA.md), [validation records](docs/VALIDATION.md), [source provenance](docs/source_manifest.json), and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+
+## Acknowledgments
+
+We gratefully acknowledge NVIDIA Corporation for providing NVIDIA GPU through the NVIDIA Academic Grant Program to support the development and experimental validation of this project.
