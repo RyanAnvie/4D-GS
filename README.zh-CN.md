@@ -107,3 +107,7 @@ PSNR 对 22 张评估图像取平均。表面距离为高斯中心到独立三�
 - `outputs/`：本地新生成结果，由 Git 忽略。
 
 详见 [数据格式](docs/DATA.md)、[验证记录](docs/VALIDATION.md)、[来源记录](docs/source_manifest.json) 和 [第三方说明](THIRD_PARTY_NOTICES.md)。
+
+## 致谢
+
+感谢 NVIDIA 公司通过 NVIDIA Academic Grant Program 提供 GPU，支持本项目的开发与实验验证。
