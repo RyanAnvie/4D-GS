@@ -2,11 +2,28 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-A Spyder-friendly implementation for training, inspecting, rendering and evaluating time-varying 3D Gaussian surfaces. The main preview shows results on the public Neural 3D Video `cook_spinach` dataset. The repository also includes self-contained translation and deformation examples with trained models, input images, point clouds and mesh references.
+This project reconstructs time-varying 3D Gaussian surfaces and ranks **which Gaussian centres to inspect first**. On the public Neural 3D Video `cook_spinach` sequence, multi-camera geometry, RGB consistency and adjacent-frame surface differences yield a geometric risk score for each centre. The repository also includes self-contained translation and deformation examples.
 
 ![Public cook_spinach: original video, adaptive 4DGS and surface-constrained 4DGS](media/cook_spinach/preview.gif)
 
 [Original / reconstruction comparison](media/cook_spinach/cook_spinach_comparison.mp4) · [3D Gaussian camera orbit](media/cook_spinach/cook_spinach_3d.mp4) · [Full-resolution preview](media/cook_spinach/poster.png)
+
+## Contribution: Geometric Risk per Gaussian Centre
+
+1. **Estimate position uncertainty separately from opacity.** A predictor fitted on frame 0 combines camera-ray intersection geometry, in-frame view count, cross-view RGB dispersion and adjacent-frame surface mismatch. Its target is the dense photogrammetric position scale σ = √trace(Σxyz), in scene units, from the [OSU SfM+MVS error-propagation method](https://github.com/GDAOSU/UncertaintyQuantification).
+2. **Give both reconstructions one risk scale.** Each centre receives a 0–100 percentile score relative to the same 200,000 frame-0 centres. Across 30 frames, 274,532 of 3,000,000 centre records (9.15%) scored ≥90 with adaptive densification; 293,015 of 3,000,000 (9.77%) did so with surface constraints.
+3. **Test the ranking on the same reference points.** Frames 15 and 29 supplied the calibration frequencies. On test frames 10 and 20, both variants were compared at the same 15,225 matched reference points. A high-reference event means OSU σ ≥ 0.28990 scene units (the frame-0 reference 90th percentile).
+
+| GS variant | High-reference rate, score <50 | High-reference rate, score ≥90 | Enrichment vs. all matches | AUROC: geometric risk / opacity confidence / Beta variance |
+|---|---:|---:|---:|---:|
+| Adaptive densification | 7.17% | 28.70% (157/547) | 2.66× | 0.701 / 0.586 / 0.466 |
+| Surface-constrained | 7.07% | 27.15% (155/571) | 2.51× | 0.707 / 0.593 / 0.461 |
+
+The score selects a review budget: inspecting scores ≥90 retrieved 9.55% / 9.43% of the 1,644 reference-high points; inspecting scores ≥50 retrieved 51.28% / 52.62% (adaptive / surface). A score of 95 means the 95th percentile of predicted risk.
+
+![Frame 10: camera RGB and projected geometric risk; below: observed high-reference frequency by score band on test frames 10 and 20](media/cook_spinach/risk_preview.png)
+
+[Per-frame metrics](docs/cook_risk/reference_metrics.csv) · [All score bands](docs/cook_risk/band_rates.csv) · [3D point examples](docs/cook_risk/point_examples.csv) · [Open a scored LAS: adaptive](examples/results/cook_spinach_risk/dense_adaptive/frame_10.las) / [surface](examples/results/cook_spinach_risk/surface_adaptive/frame_10.las) · [Method and reproduction](docs/GEOMETRIC_RISK.md)
 
 ## Public Dataset Results
 
@@ -21,15 +38,15 @@ The comparison video shows the original held-out images, adaptive densification,
 - Exposure integration, temporal image supervision and held-out camera/time evaluation.
 - Photogrammetry-guided Beta opacity parameters and scalar-field visualization.
 - A 3D viewer with timeline, play/pause, orbit, zoom, experiment switching and colorbars.
-- RGB, confidence `log(kappa)` and uncertainty `mu*(1-mu)/(kappa+1)` displays. Here `mu` is opacity mean and `kappa` is Beta concentration.
+- RGB, geometric risk (0–100), opacity confidence `log(kappa)` and Beta opacity variance `mu*(1-mu)/(kappa+1)` displays. Here `mu` is opacity mean and `kappa` is Beta concentration.
 - Saved NPZ models, attributed PLY sequences, image metrics, mesh-distance metrics and confidence-error statistics.
 - Three-parameter local disparity-plane refinement with executable numerical tests.
 
 ## Open In Spyder
 
-Use the existing **envtorch** interpreter, open `view_pointclouds.py`, and press **F5**. It opens the saved **cook_spinach / Surface-constrained** 3D sequence. Select **Adaptive densification** or **Surface-constrained** in **Experiment**, and **RGB**, **Confidence** or **Uncertainty** in **Color**. Use the timeline or playback button; the default playback speed is 0.25x. Drag to orbit, scroll to zoom, and Ctrl-drag to pan. Confidence and uncertainty include colorbars with ranges fixed across each sequence.
+Use **envtorch**, open `view_pointclouds.py` and press **F5** to inspect the local 30-frame **cook_spinach / Surface-constrained** result. In **Color**, choose **Geometric risk (0-100)**; set **Minimum risk** to **90** to isolate centres scoring ≥90. Switch back to **RGB** to see the same centres in their original colours. The 0–100 colour scale stays fixed across frames and variants. Switch **Experiment** to **Adaptive densification** to compare at the same time and viewpoint. Drag to orbit, scroll to zoom, Ctrl-drag to pan, and press Space to play/pause (default 0.25x).
 
-`PUBLIC_PROJECT` near the top of the viewer locates the local public-benchmark project automatically on the current machine. Set it to the folder containing `benchmark_results/cook_spinach_30f_surface_v1/` on another machine. `DEFAULT_EXPERIMENT` selects the initial variant. The viewer reads the saved per-frame PLY models and their original timestamps directly.
+`PUBLIC_PROJECT` in [cook_paths.py](cook_paths.py) locates the benchmark images, trained models and saved risk outputs; `DEFAULT_EXPERIMENT` in the viewer selects the initial variant. The two linked frame-10 LAS samples and the result tables are bundled and can be inspected directly.
 
 For the bundled controlled examples, open `view_controlled_results.py` and press **F5** to switch between **Translation** and **Deformation**.
 
@@ -47,6 +64,8 @@ location, without requiring a particular working directory.
 | `train_4dgs.py` | Train the selected example with a 120-iteration quick profile |
 | `evaluate_results.py` | Rerender both trained models and evaluate all seven timestamps |
 | `calibration_eval.py` | Export image confidence/error analysis and figures |
+| `score_cook_unreliability.py` | Compute geometric risk for both sequences and evaluate it against matched OSU reference points |
+| `check_cook_risk_numbers.py` | Recompute test counts and example scores from the exported LAS and reference arrays |
 | `export_video.py` | Create an orbit MP4, animated GIF, poster and rendering manifest |
 | `export_public_video.py` | Recreate the real-data comparison and 3D videos from the local public-benchmark runs |
 | `run_checks.py` | Run the packaged regression suite and save individual logs |

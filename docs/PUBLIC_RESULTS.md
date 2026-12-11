@@ -33,12 +33,13 @@ frames, with 100,000 Gaussians per frame and the original SfM coordinate scale.
 Use the timeline, previous/next buttons and play/pause to inspect time. Playback
 starts at 0.25x speed, with looping enabled. Mouse drag orbits the camera, the
 wheel zooms, and Ctrl-drag pans. **Geometry** selects Gaussian ellipsoid outlines
-or their centers. **Color** selects RGB, confidence `log(kappa)`, or uncertainty
-as Beta opacity variance; scalar modes include a colorbar fixed over the selected
-sequence. Switching experiments pauses playback and starts the selected run at
-its first frame, retaining the color, geometry and speed selections.
+or their centers. **Color** selects RGB, geometric risk, opacity confidence or
+Beta opacity variance. **Minimum risk** filters the same centres in RGB and risk
+views. The geometric risk scale is fixed at 0–100 across both variants and all
+timestamps. Switching variants preserves the time, viewpoint, threshold and playback state.
+See [geometric risk results and reproduction](GEOMETRIC_RISK.md).
 
-`PUBLIC_PROJECT` near the top of the script points to the local project containing
+`PUBLIC_PROJECT` in `cook_paths.py` points to the local project containing
 `benchmark_results/cook_spinach_30f_surface_v1/`. The current machine's original
 project is detected automatically; set this variable for a different data
 location. `DEFAULT_EXPERIMENT` selects which of the two runs opens first.

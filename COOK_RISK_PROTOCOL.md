@@ -1,0 +1,8 @@
+# Frozen cook_spinach unreliability scale
+
+- Scope: score all centres, all 30 frames and both existing arms, using the already frozen frame-0 predictor, without retraining GS. Keep original row, coordinates, RGB, predicted sigma and missing-observation flags.
+- Score R = 100 (number below + half the number tied) / N in the pooled prediction distribution for ALL centres of both arms in frame 0. Both arms use the same coordinate units and ruler. Do not rank separately per time or arm. Report R >= 90 as a relative high-risk flag, not a failure probability.
+- Distinct reference event: OSU full position sigma >= the 90th percentile of the unique common reference points in frame 0. This scene-relative cutoff is a reporting convention, not a metric tolerance. Never recompute it on test frames.
+- Bands: [0,50), [50,80), [80,90), [90,100]. Compute the frequency of the reference event for each band and arm on the matched points of frames 15 and 29, pooled by point. Export it as a calibration-group percentage, not an individual error probability. Do not calibrate using test outcomes.
+- Prospective checks: reconstruct new OSU references at frames 10 and 20 before inspecting outcomes. Also report the previous test frames 7 and 22 separately. Compare the same mutual-nearest shared IDs. Record score-band counts and event rates, TP/FP/FN/TN, prevalence, precision, recall, enrichment, AUROC, average precision, Brier score vs a frozen prevalence predictor and raw confidence/Beta ranking controls. Pool counts within arm only; frames are not independent scenes.
+- Verify the risk LAS files by reading them back, and audit fixed-score calculation, original ID/coordinate joins and reference labels. Do not change the score or labels after seeing test outcomes.

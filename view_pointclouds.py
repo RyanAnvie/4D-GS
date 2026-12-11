@@ -17,32 +17,30 @@ from open3d.visualization import gui, rendering
 THIS_DIR = Path(__file__).resolve().parent
 if str(THIS_DIR) not in sys.path:
     sys.path.insert(0, str(THIS_DIR))
-
 from ply_utils import read_vertex_ply
+from cook_paths import PUBLIC_PROJECT, MODEL_DIR
 
-
-# Local public-benchmark results; edit PUBLIC_PROJECT for another data location.
-PUBLIC_PROJECT = THIS_DIR
-if not (PUBLIC_PROJECT / "benchmark_results/cook_spinach_30f_surface_v1").is_dir():
-    PUBLIC_PROJECT = THIS_DIR.parent / "paper/AI_image/4D_GS"
-    if not PUBLIC_PROJECT.is_dir():
-        PUBLIC_PROJECT = THIS_DIR.parent / "4D_GS"
-PUBLIC_RESULTS = PUBLIC_PROJECT / "benchmark_results/cook_spinach_30f_surface_v1"
-PUBLIC_EXPERIMENTS = {
-    "Adaptive densification": PUBLIC_RESULTS / "dense_adaptive",
-    "Surface-constrained": PUBLIC_RESULTS / "surface_adaptive",
-}
+PUBLIC_RESULTS = PUBLIC_PROJECT / MODEL_DIR
+PUBLIC_EXPERIMENTS = {"Adaptive densification": PUBLIC_RESULTS / "dense_adaptive",
+                      "Surface-constrained": PUBLIC_RESULTS / "surface_adaptive"}
 DEFAULT_EXPERIMENT = "Surface-constrained"
+COOK_RISK = THIS_DIR / "benchmark_results/cook_unreliability_v1"
+if not (COOK_RISK/"settings.csv").is_file():
+    COOK_RISK = PUBLIC_PROJECT / "benchmark_results/cook_unreliability_v1"
+COLOR_NAMES = {"true": "RGB", "risk": "Geometric risk (0-100)",
+               "confidence": "Confidence", "uncertainty": "Opacity variance"}
+
 
 # Edit these values, then run this file directly in Spyder.
 IDE_CONFIG = SimpleNamespace(
     corrected_root=str(PUBLIC_EXPERIMENTS[DEFAULT_EXPERIMENT]),
     continue_frame_root=None,  # Optional original clouds; otherwise read train_config.json.
     mode="corrected",  # "corrected", "original", "both"
-    color_mode="true",  # "true" (RGB), "confidence", "uncertainty"
-    corrected_display="gaussians",  # "gaussians" or "points"
+    color_mode="true",  # "true" (RGB), "risk", "confidence", "uncertainty"
+    min_risk=0,  # Inclusive lower bound on the frozen 0-100 score, also applied in RGB.
+    corrected_display="points",  # All centres; optional full ellipsoid wireframes in the GUI.
     fps=None,  # Only a fallback when model timestamps are unavailable; never rescales them.
-    playback_speed=0.25,  # Slow down presentation; preserve the saved timestamps.
+    playback_speed=0.25,
     loop=True,
     point_size=2.0,
     sigma_scale=1.0,  # Multiplier of Gaussian spatial scale, NOT an uncertainty interval.
@@ -93,7 +91,10 @@ def _normalize_scalar(values: np.ndarray, value_range=None):
 
 def _scalar_colormap(norm: np.ndarray, color_mode: str) -> np.ndarray:
     t = np.asarray(norm, dtype=np.float64).reshape(-1, 1)
-    if color_mode == "confidence":
+    if color_mode == "risk":
+        # Viridis anchors match the published risk map: purple = low, yellow = high.
+        stops = np.array([[68,1,84], [59,82,139], [33,145,140], [94,201,98], [253,231,37]]) / 255.
+    elif color_mode == "confidence":
         stops = np.asarray(
             [
                 [0.75, 0.12, 0.10],
@@ -122,7 +123,9 @@ def _scalar_colormap(norm: np.ndarray, color_mode: str) -> np.ndarray:
 
 def _scalar_values(vertex: dict, color_mode: str):
     fields = set(vertex)
-    if color_mode == "uncertainty":
+    if color_mode == "risk":
+        values = vertex["risk_0_100"]
+    elif color_mode == "uncertainty":
         if "opacity_variance" not in fields:
             raise RuntimeError("Corrected PLY has no opacity_variance field for uncertainty coloring.")
         values = np.asarray(vertex["opacity_variance"], dtype=np.float64)
@@ -184,15 +187,16 @@ def _display_mask(vertex, min_opacity, max_scale):
     return keep
 
 
-def _filter_corrected(path, min_opacity, max_scale, color_mode, vertex=None, value_range=None):
+def _filter_corrected(path, min_opacity, max_scale, color_mode, vertex=None, value_range=None, keep=None):
     if vertex is None:
         vertex = read_vertex_ply(path)
-    keep = _display_mask(vertex, min_opacity, max_scale)
+    if keep is None:
+        keep = _display_mask(vertex, min_opacity, max_scale)
     points = np.stack([vertex["x"], vertex["y"], vertex["z"]], axis=1)
 
     pcd = o3d.geometry.PointCloud()
     pcd.points = o3d.utility.Vector3dVector(points[keep])
-    if color_mode in ("confidence", "uncertainty"):
+    if color_mode in ("risk", "confidence", "uncertainty"):
         colors = _scalar_colors(vertex, keep, color_mode, value_range)
     elif color_mode == "comparison" or not {"red", "green", "blue"}.issubset(vertex):
         colors = np.tile([0.1, 0.65, 1.0], (int(keep.sum()), 1))
@@ -243,6 +247,7 @@ def _gaussian_wireframes(
     color_mode: str,
     vertex=None,
     value_range=None,
+    keep=None,
 ):
     """Read corrected PLY Gaussian attributes and draw every active ellipsoid."""
     if vertex is None:
@@ -259,7 +264,8 @@ def _gaussian_wireframes(
     centers = np.stack([vertex["x"], vertex["y"], vertex["z"]], axis=1).astype(np.float64)
     scales = np.stack([vertex["scale_0"], vertex["scale_1"], vertex["scale_2"]], axis=1).astype(np.float64)
     rotations = np.stack([vertex["rot_0"], vertex["rot_1"], vertex["rot_2"], vertex["rot_3"]], axis=1)
-    keep = _display_mask(vertex, min_opacity, max_scale)
+    if keep is None:
+        keep = _display_mask(vertex, min_opacity, max_scale)
     if not keep.any():
         return o3d.geometry.LineSet()
 
@@ -280,7 +286,7 @@ def _gaussian_wireframes(
         lines=o3d.utility.Vector2iVector(lines.astype(np.int32)),
     )
 
-    if color_mode in ("confidence", "uncertainty"):
+    if color_mode in ("risk", "confidence", "uncertainty"):
         colors = _scalar_colors(vertex, keep, color_mode, value_range)
         line_colors = np.repeat(colors, lines_per_gaussian, axis=0)
     elif color_mode == "comparison" or not {"red", "green", "blue"}.issubset(fields):
@@ -363,6 +369,28 @@ def _playback_index(times, timestamp, loop):
     return min(max(index, 0), len(times) - 1), finished
 
 
+def _read_cook_risk(path, vertex, model_ids):
+    import laspy
+
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing geometric risk results: {path}. Run score_cook_unreliability.py first.")
+    cloud = laspy.read(path)
+    if not {"gs_row_id", "risk_0_100"}.issubset(cloud.point_format.extra_dimension_names):
+        raise ValueError(f"Missing GS row IDs or frozen risk scores in {path}")
+    order = np.argsort(cloud.gs_row_id)
+    if not np.array_equal(cloud.gs_row_id[order], model_ids):
+        raise ValueError(f"Risk LAS and trained model have different Gaussian IDs: {path}")
+    xyz = np.column_stack([vertex[k] for k in ("x", "y", "z")])
+    # Each coordinate is rounded to the nearest LAS quantization step.
+    tolerance = np.asarray(cloud.header.scales) * 0.501
+    if xyz.shape != (len(order), 3) or not np.all(np.abs(xyz - cloud.xyz[order]) <= tolerance):
+        raise ValueError(f"Risk scores do not match this frame's PLY centres: {path}")
+    risk = np.asarray(cloud.risk_0_100)[order]
+    if not np.all(np.isfinite(risk) & (risk >= 0) & (risk <= 100)):
+        raise ValueError(f"Invalid geometric risk score in {path}")
+    return risk
+
+
 class SequenceViewer:
     def __init__(self, args, experiments=None):
         self.experiments = {} if experiments is None else dict(experiments)
@@ -397,6 +425,19 @@ class SequenceViewer:
         if not self.frames:
             raise FileNotFoundError(f"No corrected_frame_*.ply or sequence_frame_*.ply files in {self.corrected_root}")
         self.times = _sequence_times(self.corrected_root, self.frames, self.config, args.fps)
+        self.risk_root = None
+        self.min_risk = 0
+        if self.corrected_root in PUBLIC_EXPERIMENTS.values():
+            self.risk_root = COOK_RISK / self.corrected_root.name
+            if self.frames != list(range(30)):
+                raise ValueError(f"Incomplete cook_spinach sequence: {self.corrected_root}")
+            self.min_risk = args.min_risk
+            if self.min_risk not in range(101):
+                raise ValueError("min_risk must be an integer between 0 and 100.")
+            self.min_risk = int(self.min_risk)
+            with np.load(self.corrected_root / "dynamic_gaussians_final.npz", allow_pickle=False) as model:
+                self.risk_epochs = model["frame_indices"].ravel()
+            self.risk_scores = {}
         self.original_paths = {}
         original_root = args.continue_frame_root
         if original_root is None:
@@ -415,6 +456,8 @@ class SequenceViewer:
                         break
         self.has_originals = len(self.original_paths) == len(self.frames)
         self.mode = args.mode
+        if self.min_risk > 0:
+            self.mode = "corrected"  # Original clouds have no GS risk scores.
         if self.mode not in ("corrected", "original", "both"):
             raise ValueError(f"Unknown scene mode: {self.mode}")
         if self.mode != "corrected" and not self.has_originals:
@@ -441,11 +484,23 @@ class SequenceViewer:
 
     def _vertex(self, frame):
         if frame not in self.cache:
-            self.cache[frame] = read_vertex_ply(str(self.paths[frame]))
+            vertex = read_vertex_ply(str(self.paths[frame]))
+            if self.risk_root is not None:
+                if frame not in self.risk_scores:
+                    ids = np.flatnonzero(self.risk_epochs == frame)
+                    self.risk_scores[frame] = _read_cook_risk(self.risk_root / f"frame_{frame:02d}.las", vertex, ids)
+                vertex["risk_0_100"] = self.risk_scores[frame]
+            self.cache[frame] = vertex
             if len(self.cache) > 3:
                 self.cache.popitem(last=False)
         self.cache.move_to_end(frame)
         return self.cache[frame]
+
+    def _visible_centres(self, vertex):
+        keep = _display_mask(vertex, self.args.min_opacity, self.args.max_scale)
+        if self.risk_root is not None and self.min_risk > 0:
+            keep &= vertex["risk_0_100"] >= self.min_risk
+        return keep
 
     def _scan_sequence(self):
         low = np.full(3, np.inf)
@@ -495,7 +550,10 @@ class SequenceViewer:
                     raise ValueError(f"Invalid {mode}_range: {values}")
                 self.scalar_ranges[mode] = tuple(values)
                 print(f"Fixed sequence {mode} color range: {tuple(values)}")
-        self.color_modes = [mode for mode in ("true", "confidence", "uncertainty") if mode in available]
+        if self.risk_root is not None:
+            available.add("risk")
+            self.scalar_ranges["risk"] = (0.0, 100.0)
+        self.color_modes = [mode for mode in ("true", "risk", "confidence", "uncertainty") if mode in available]
         if self.color_mode not in self.color_modes:
             raise ValueError(f"Color mode '{self.color_mode}' is unavailable in one or more PLY files.")
         if self.display == "gaussians" and not self.has_shapes:
@@ -519,7 +577,7 @@ class SequenceViewer:
         self.scene.set_view_controls(gui.SceneWidget.Controls.ROTATE_CAMERA)
         self.window.add_child(self.scene)
         em = self.window.theme.font_size
-        self.panel = gui.Vert(0.5 * em, gui.Margins(em, em, em, em))
+        self.panel = gui.ScrollableVert(0.3 * em, gui.Margins(em, em, em, em))
         if self.experiments:
             self.panel.add_child(gui.Label("Experiment"))
             self.experiment_box = gui.Combobox()
@@ -534,6 +592,7 @@ class SequenceViewer:
         for mode in self.scene_modes:
             self.mode_box.add_item(mode.capitalize())
         self.mode_box.selected_index = self.scene_modes.index(self.mode)
+        self.mode_box.enabled = self.min_risk == 0
         self.mode_box.set_on_selection_changed(self._on_mode)
         self.panel.add_child(self.mode_box)
         self.panel.add_child(gui.Label("Geometry"))
@@ -547,7 +606,7 @@ class SequenceViewer:
         self.panel.add_child(gui.Label("Color"))
         self.color_box = gui.Combobox()
         for mode in self.color_modes:
-            self.color_box.add_item("RGB" if mode == "true" else mode.capitalize())
+            self.color_box.add_item(COLOR_NAMES[mode])
         self.color_box.selected_index = self.color_modes.index(self.color_mode)
         self.color_box.set_on_selection_changed(self._on_color)
         self.panel.add_child(self.color_box)
@@ -557,6 +616,15 @@ class SequenceViewer:
         self.panel.add_child(self.legend_title)
         self.panel.add_child(self.legend_image)
         self.panel.add_child(self.legend_values)
+        if self.risk_root is not None:
+            self.risk_label = gui.Label(f"Minimum risk: {self.min_risk} / 100")
+            self.panel.add_child(self.risk_label)
+            self.risk_slider = gui.Slider(gui.Slider.INT)
+            self.risk_slider.set_limits(0, 100)
+            self.risk_slider.int_value = self.min_risk
+            self.risk_slider.tooltip = "Keep Gaussian centres with risk at or above this score (also in RGB)."
+            self.risk_slider.set_on_value_changed(self._on_risk)
+            self.panel.add_child(self.risk_slider)
         self.panel.add_child(gui.Label("Playback speed"))
         self.speed_box = gui.Combobox()
         self.speeds = sorted(set([0.25, 0.5, 1.0, 2.0, self.speed]))
@@ -645,22 +713,25 @@ class SequenceViewer:
 
     def _refresh(self):
         frame = self.frames[self.index]
+        shown, total = self.counts[frame]
         for name in ("corrected", "original"):
             if self.scene.scene.has_geometry(name):
                 self.scene.scene.remove_geometry(name)
         if self.mode in ("corrected", "both"):
             vertex = self._vertex(frame)
+            keep = self._visible_centres(vertex)
+            shown = int(np.count_nonzero(keep))
             value_range = self.scalar_ranges.get(self.color_mode)
             if self.display == "gaussians":
                 geometry = _gaussian_wireframes(
                     str(self.paths[frame]), self.args.min_opacity, self.args.max_scale,
                     self.args.sigma_scale, self.args.circle_segments, self.color_mode,
-                    vertex=vertex, value_range=value_range,
+                    vertex=vertex, value_range=value_range, keep=keep,
                 )
             else:
                 geometry = _filter_corrected(
                     str(self.paths[frame]), self.args.min_opacity, self.args.max_scale,
-                    self.color_mode, vertex=vertex, value_range=value_range,
+                    self.color_mode, vertex=vertex, value_range=value_range, keep=keep,
                 )
             if not geometry.is_empty():
                 material = rendering.MaterialRecord()
@@ -676,7 +747,6 @@ class SequenceViewer:
             material.point_size = self.args.point_size * self.window.scaling
             self.scene.scene.add_geometry("original", geometry, material, False)
         self.slider.int_value = self.index
-        shown, total = self.counts[frame]
         self.count_label.text = f"Gaussians: {shown:,} / {total:,}"
         self.time_label.text = (
             f"Frame {frame}  |  {self.index + 1} / {len(self.frames)}  |  "
@@ -691,7 +761,9 @@ class SequenceViewer:
         self.legend_values.visible = visible
         if visible:
             lo, hi = self.scalar_ranges[self.color_mode]
-            self.legend_title.text = "Confidence: log(kappa)" if self.color_mode == "confidence" else "Opacity variance"
+            titles = {"risk": "Geometric risk (percentile)", "confidence": "Confidence: log(kappa)",
+                      "uncertainty": "Opacity variance"}
+            self.legend_title.text = titles[self.color_mode]
             norm = np.linspace(0, 1, 256) if hi > lo else np.full(256, 0.5)
             colors = (_scalar_colormap(norm, self.color_mode) * 255).astype(np.uint8)
             pixels = np.repeat(colors[None, :, :], 16, axis=0)
@@ -704,10 +776,23 @@ class SequenceViewer:
         self._refresh()
         self._update_legend()
 
+    def _on_risk(self, value):
+        self.min_risk = int(round(value))
+        self.risk_label.text = f"Minimum risk: {self.min_risk} / 100"
+        if self.min_risk > 0 and self.mode != "corrected":
+            self.mode = "corrected"
+            self.mode_box.selected_index = self.scene_modes.index(self.mode)
+            self._update_legend()
+        self.mode_box.enabled = self.min_risk == 0
+        self._refresh()
+
     def _on_experiment(self, text, index):
         if index == self.experiment_index:
             return
         name = self.experiment_names[index]
+        same_scene = self.risk_root is not None and Path(self.experiments[name]).resolve() in PUBLIC_EXPERIMENTS.values()
+        old_frame = self.frames[self.index]
+        old_playing = self.playing
         config = SimpleNamespace(**vars(self.args))
         config.corrected_root = str(self.experiments[name])
         config.color_mode = self.color_mode
@@ -715,7 +800,13 @@ class SequenceViewer:
         config.mode = self.mode
         config.playback_speed = self.speed
         config.loop = self.loop
+        config.min_risk = self.min_risk
         self._load_sequence(config)
+        if same_scene:
+            self.index = self.frames.index(old_frame)
+            self.playing = old_playing
+            self.play_time = float(self.times[self.index])
+            self.play_started = time.perf_counter()
         self.experiment_index = index
         print(f"Experiment: {name} | {self.corrected_root}")
         if self.window is None:
@@ -726,9 +817,10 @@ class SequenceViewer:
         for mode in self.scene_modes:
             self.mode_box.add_item(mode.capitalize())
         self.mode_box.selected_index = self.scene_modes.index(self.mode)
+        self.mode_box.enabled = self.min_risk == 0
         self.color_box.clear_items()
         for mode in self.color_modes:
-            self.color_box.add_item("RGB" if mode == "true" else mode.capitalize())
+            self.color_box.add_item(COLOR_NAMES[mode])
         self.color_box.selected_index = self.color_modes.index(self.color_mode)
         self.display_box.enabled = self.has_shapes
         self.slider.set_limits(0, max(1, len(self.frames) - 1))
@@ -736,10 +828,11 @@ class SequenceViewer:
         self.play_button.enabled = len(self.frames) > 1
         self.previous.enabled = len(self.frames) > 1
         self.next_button.enabled = len(self.frames) > 1
-        self.play_button.text = ">"
+        self.play_button.text = "||" if self.playing else ">"
         self._refresh()
         self._update_legend()
-        self._reset_view()
+        if not same_scene:
+            self._reset_view()
         if self.axes_box.checked:
             self._on_axes(True)
 
@@ -806,6 +899,21 @@ class SequenceViewer:
         if self.closed or not self.playing:
             return False
         timestamp = self.play_time + (time.perf_counter() - self.play_started) * self.speed
+        if self.risk_root is not None:
+            # Even on a slow renderer, visit each recorded snapshot in order.
+            step = self.times[min(self.index+1, len(self.times)-1)] - self.times[self.index]
+            if self.index == len(self.times)-1:
+                step = self.times[-1] - self.times[-2]
+            if timestamp - self.play_time < step:
+                return False
+            if self.index == len(self.frames)-1 and not self.loop:
+                self._pause()
+                return True
+            self.index = (self.index+1) % len(self.frames)
+            self.play_time = float(self.times[self.index])
+            self.play_started = time.perf_counter()
+            self._refresh()
+            return True
         index, finished = _playback_index(self.times, timestamp, self.loop)
         if finished:
             self._pause()
@@ -826,7 +934,7 @@ class SequenceViewer:
             self._previous()
         elif event.key == gui.KeyName.R:
             self._reset_view()
-        elif event.key in (gui.KeyName.ONE, gui.KeyName.TWO, gui.KeyName.THREE):
+        elif event.key in (gui.KeyName.ONE, gui.KeyName.TWO, gui.KeyName.THREE, gui.KeyName.FOUR):
             index = int(event.key) - int(gui.KeyName.ONE)
             if index < len(self.color_modes):
                 self.color_box.selected_index = index
@@ -842,21 +950,15 @@ class SequenceViewer:
 
     def run(self):
         print("Mouse: drag to orbit, wheel to zoom, Ctrl-drag to pan.")
-        print("Space: play/pause; N/P or arrows: next/previous; 1/2/3: color; R: reset.")
+        print("Space: play/pause; N/P or arrows: next/previous; number keys: color; R: reset.")
         self.create_window()
         gui.Application.instance.run()
 
 
 def main(config=None, experiments=None):
-    if config is None:
-        config = IDE_CONFIG
-        if experiments is None:
-            public_roots = [path.resolve() for path in PUBLIC_EXPERIMENTS.values()]
-            if Path(config.corrected_root).resolve() in public_roots:
-                experiments = PUBLIC_EXPERIMENTS
-    viewer = SequenceViewer(config, experiments=experiments)
-    if viewer.experiments:
-        print(f"Experiment: {viewer.experiment_names[viewer.experiment_index]} | {viewer.corrected_root}")
+    if config is None and experiments is None and Path(IDE_CONFIG.corrected_root).resolve() in PUBLIC_EXPERIMENTS.values():
+        experiments = PUBLIC_EXPERIMENTS
+    viewer = SequenceViewer(IDE_CONFIG if config is None else config, experiments=experiments)
     viewer.run()
 
 

@@ -26,7 +26,7 @@ def run_checks():
     assert view.PUBLIC_EXPERIMENTS["Surface-constrained"].name == "surface_adaptive"
     assert all(path.is_absolute() for path in view.PUBLIC_EXPERIMENTS.values())
     assert view.IDE_CONFIG.mode == "corrected" and view.IDE_CONFIG.color_mode == "true"
-    assert view.IDE_CONFIG.corrected_display == "gaussians" and view.IDE_CONFIG.show_colorbar
+    assert view.IDE_CONFIG.corrected_display == "points" and view.IDE_CONFIG.show_colorbar
     assert view.IDE_CONFIG.fps is None and view.IDE_CONFIG.playback_speed == 0.25
 
     # A 90-degree rotation about +Z preserves the [w,x,y,z] convention.
@@ -165,18 +165,19 @@ def run_public_checks():
         assert viewer.corrected_root == view.PUBLIC_EXPERIMENTS[viewer.experiment_names[index]].resolve()
         assert viewer.frames == list(range(30))
         np.testing.assert_allclose(viewer.times, np.arange(30) / 30, rtol=0, atol=1e-6)
-        assert viewer.has_shapes and viewer.color_modes == ["true", "confidence", "uncertainty"]
+        assert viewer.has_shapes and viewer.color_modes == ["true", "risk", "confidence", "uncertainty"]
+        assert viewer.scalar_ranges["risk"] == (0, 100)
         if attempt == 0:
-            assert viewer.color_mode == "true" and viewer.display == "gaussians"
+            assert viewer.color_mode == "true" and viewer.display == "points"
         else:
             assert viewer.color_mode == "uncertainty" and viewer.display == "points"
         assert viewer.speed == 0.25 and viewer.loop
-        assert not viewer.playing and viewer.index == 0
+        assert viewer.index == (0 if attempt == 0 else 10)
         for frame in viewer.frames:
             assert viewer.counts[frame] == (100000, 100000)
         vertex = viewer._vertex(viewer.frames[0])
         keep = view._display_mask(vertex, viewer.args.min_opacity, viewer.args.max_scale)
-        for mode in ("true", "confidence", "uncertainty"):
+        for mode in ("true", "risk", "confidence", "uncertainty"):
             cloud = view._filter_corrected("", 0.0, 1e9, mode, vertex=vertex,
                                            value_range=viewer.scalar_ranges.get(mode))
             assert len(cloud.points) == 100000
@@ -196,6 +197,7 @@ def run_public_checks():
         assert view._playback_index(viewer.times, 1.01, True) == (0, False)
         viewer.color_mode = "uncertainty"
         viewer.display = "points"
+        viewer.index = 10
     assert vars(view.IDE_CONFIG) == config_before
     print("PASS: cook_spinach defaults, both 30-frame runs, 100,000 Gaussians/frame, all colors and switching.")
 
@@ -229,11 +231,13 @@ def run_gui_checks():
         viewer.play_started = time.perf_counter() - 0.2
         viewer._on_tick()
         assert viewer.index > 0 and viewer.playing
-        viewer._on_seek(5)
-        assert viewer.index == 5 and not viewer.playing
+        viewer._on_seek(28)
+        assert viewer.index == 28 and not viewer.playing
         viewer.loop = False
         viewer._toggle_play()
         viewer.play_started = time.perf_counter() - 2.0 / viewer.speed
+        viewer._on_tick()
+        viewer.play_started -= 2.0 / viewer.speed
         viewer._on_tick()
         assert viewer.index == len(viewer.frames) - 1 and not viewer.playing
         viewer.window.close()

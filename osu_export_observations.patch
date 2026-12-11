@@ -1,0 +1,15 @@
+diff --git a/scripts/run_mvs_pipeline.py b/scripts/run_mvs_pipeline.py
+--- a/scripts/run_mvs_pipeline.py
++++ b/scripts/run_mvs_pipeline.py
+@@ -2345,2 +2345,11 @@
+                 vv_cov = vv_valid[enough_obs][valid_cov]
+                 uu_cov = uu_valid[enough_obs][valid_cov]
++                # Export the actual observation variances for a separate Eq. 1 replay.
++                obs_var = np.full((len(uu_cov), len(nb_list)+1, 2), np.nan)
++                obs_var[:, 0, :] = master_me**2
++                for j, neighbor in enumerate(nb_list, 1):
++                    mx, my = nb_me[neighbor]
++                    for axis, values in enumerate((mx, my)):
++                        obs_var[:, j, axis] = (values**2 + master_me**2 + 1e-6)[enough_obs][valid_cov]
++                np.savez_compressed(out_dir / f"{stem1}_observations.npz", variances_px2=obs_var,
++                                    camera_ids=np.array([iid]+nb_list), u=uu_cov, v=vv_cov)

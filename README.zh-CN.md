@@ -2,11 +2,28 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-本项目提供面向 Spyder 的动态三维高斯训练、查看、渲染和评估代码。首页展示公开 Neural 3D Video 数据集 `cook_spinach` 的实际重建结果。仓库同时自带平移、形变两组受控实验的训练模型、输入图像、点云和网格参考。
+本项目重建随时间变化的三维高斯表面，并回答**哪些高斯中心值得优先复核**。在公开 Neural 3D Video 的 `cook_spinach` 序列上，结合多相机交会几何、跨视图颜色一致性和相邻帧表面差异，为每个中心计算几何不可靠度。仓库同时自带平移和形变两组受控实验。
 
 ![公开 cook_spinach 数据：原始视频、普通增密重建、表面约束重建](media/cook_spinach/preview.gif)
 
 [原始视频与重建对照](media/cook_spinach/cook_spinach_comparison.mp4) · [三维高斯旋转视频](media/cook_spinach/cook_spinach_3d.mp4) · [完整预览图](media/cook_spinach/poster.png)
+
+## 核心贡献：给每个高斯中心的几何风险排序
+
+1. **分别估计中心的位置不确定性和不透明度。** 仅用第 0 帧拟合位置不确定性预测器，输入相机交会几何、画面内投影数、跨视图 RGB 离散度和相邻帧表面差异。参考量取自 [OSU 的 SfM+MVS 误差传播方法](https://github.com/GDAOSU/UncertaintyQuantification)：密集点三维位置协方差给出的 σ = √trace(Σxyz)，单位为场景坐标单位。
+2. **两种重建共用一把 0–100 分的尺。** 以两版第 0 帧合计 20 万个中心为基准，按预测 σ 的百分位打分。30 帧中，普通增密版有 274,532 / 3,000,000 条中心记录达到 90 分（9.15%）；表面约束版有 293,015 / 3,000,000 条（9.77%）。
+3. **用同一批三维参考点检验排序。** 第 15、29 帧用于统计分档校准比例；第 10、20 帧用于测试，两版均在相同的 15,225 个匹配参考点上评估。“参考高 σ”指 OSU σ ≥ 0.28990 场景单位，即第 0 帧共同参考点的第 90 百分位。
+
+| GS 版本 | 低于 50 分组：参考高 σ 比例 | 90 分及以上组：参考高 σ 比例 | 相对全部匹配点的富集倍数 | AUROC：几何风险 / 不透明度 confidence / Beta 方差 |
+|---|---:|---:|---:|---:|
+| 普通增密 | 7.17% | 28.70%（157/547） | 2.66 倍 | 0.701 / 0.586 / 0.466 |
+| 表面约束 | 7.07% | 27.15%（155/571） | 2.51 倍 | 0.707 / 0.593 / 0.461 |
+
+风险分用于安排复核顺序：只查 90 分及以上的点，两版分别找出 1,644 个参考高 σ 点中的 9.55% 和 9.43%；从 50 分开始查，则分别找出 51.28% 和 52.62%。95 分表示预测风险位于基准的第 95 百分位。
+
+![第 10 帧原始画面与风险投影；下图为第 10、20 帧各分数段的参考高 σ 实测比例](media/cook_spinach/risk_preview.png)
+
+[逐帧指标](docs/cook_risk/reference_metrics.csv) · [各风险分档](docs/cook_risk/band_rates.csv) · [带 XYZ 的逐点示例](docs/cook_risk/point_examples.csv) · [普通增密 LAS](examples/results/cook_spinach_risk/dense_adaptive/frame_10.las) / [表面约束 LAS](examples/results/cook_spinach_risk/surface_adaptive/frame_10.las) · [方法与复现](docs/GEOMETRIC_RISK.md)
 
 ## 公开数据结果
 
@@ -21,15 +38,15 @@
 - 曝光积分、时序图像监督，以及保留相机和保留时间的评估。
 - 摄影测量证据引导的 Beta 不透明度参数。
 - 带时间轴、播放暂停、旋转缩放、实验切换和色条的三维查看器。
-- RGB、confidence `log(kappa)`、uncertainty `mu*(1-mu)/(kappa+1)` 三种显示，其中 `mu` 是不透明度均值，`kappa` 是 Beta 浓度。
+- RGB、几何不可靠度（0–100）、不透明度 confidence `log(kappa)` 和 Beta 不透明度方差 `mu*(1-mu)/(kappa+1)` 四种显示，其中 `mu` 为不透明度均值，`kappa` 为 Beta 浓度。
 - NPZ 模型、带属性的 PLY 时间序列、图像指标、网格距离和 confidence-error 统计导出。
 - 三参数局部视差平面优化及数值验证。
 
 ## 在 Spyder 中使用
 
-选择现有 **envtorch** 环境，打开 `view_pointclouds.py`，按 **F5**。默认显示 **cook_spinach 的表面约束三维结果**。在 **Experiment** 中切换 **Adaptive densification（普通增密）** 和 **Surface-constrained（表面约束）**；在 **Color** 中选择 **RGB、Confidence、Uncertainty**。拖动旋转，滚轮缩放，Ctrl 加拖动平移；使用时间轴或播放按钮查看时间变化，默认以 0.25 倍速播放。Confidence 和 Uncertainty 带色条，各序列的颜色范围在全部时刻保持一致。
+使用 **envtorch**，打开 `view_pointclouds.py` 按 **F5**，默认显示本地 **cook_spinach 表面约束版**的 30 帧结果。在 **Color** 选择 **Geometric risk (0-100)**；把 **Minimum risk** 调到 **90** 即可只看分数 ≥90 的中心，切回 **RGB** 可查看同一批点的原色。色标在全部帧、两版模型间固定为 0–100。用 **Experiment** 切换普通增密和表面约束，保留当前时刻和视角。拖动旋转，滚轮缩放，Ctrl 加拖动平移，空格播放或暂停，默认 0.25 倍速。
 
-查看器顶部的 `PUBLIC_PROJECT` 在本机会自动定位原公开数据工程；在其他机器上，将其设为包含 `benchmark_results/cook_spinach_30f_surface_v1/` 的工程目录。`DEFAULT_EXPERIMENT` 选择初始版本。查看器直接读取保存的逐帧 PLY 三维模型和原始时间戳。
+[cook_paths.py](cook_paths.py) 中的 `PUBLIC_PROJECT` 定位公开数据图像、训练模型与已有风险结果；查看器的 `DEFAULT_EXPERIMENT` 选择初始版本。上方链接的两份第 10 帧 LAS 样例和结果表随仓库提供，可直接查看。
 
 查看仓库自带的受控实验时，打开 `view_controlled_results.py` 按 **F5**，可切换 **Translation（平移）** 和 **Deformation（形变）**。
 
@@ -44,6 +61,8 @@
 | `train_4dgs.py` | 默认执行 120 次迭代的快速训练 |
 | `evaluate_results.py` | 重新渲染并评估两个保存模型的全部七个时刻 |
 | `calibration_eval.py` | 导出图像 confidence/error 分析和图表 |
+| `score_cook_unreliability.py` | 计算两版全序列几何不可靠度，与同点 OSU 参考核验 |
+| `check_cook_risk_numbers.py` | 从导出 LAS 和密集参考重新核对测试计数与示例分数 |
 | `export_video.py` | 导出旋转展示 MP4、GIF、预览图和渲染记录 |
 | `export_public_video.py` | 从本机公开数据实验重新生成对照和三维旋转视频 |
 | `run_checks.py` | 执行回归测试并保存各项日志 |

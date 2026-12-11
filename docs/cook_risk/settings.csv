@@ -1,0 +1,13 @@
+key,value
+ruler_centres,200000
+fit_common_points,8631
+ruler_sigma_quantiles,"[0.1964874966619611, 0.2305959748863636, 0.2529855602309208]"
+high_reference_cutoff,0.2899024761938428
+calibration_frames,"[15, 29]"
+previous_frames,"[7, 22]"
+prospective_frames,"[10, 20]"
+reference_counts,"{""7"": 197056, ""10"": 190271, ""15"": 190270, ""20"": 191717, ""22"": 192792, ""29"": 195906}"
+references,"{""0/covariance_verification.json"": ""fb191991faf1ddbe9509c1acb29623b32886b3c3a4d6c2779706b5e985199e65"", ""0/dense_reference.npz"": ""87335f83240318d0221fe9772d070c05f5a3c601cdc716c965b11d85228e6a02"", ""0/gs_common_points.npz"": ""2d953006da6e1178e64f35d61ef2f09573071ff0906b8c1b66362356a5b5b3bc"", ""10/covariance_verification.json"": ""b12b9a1585718937151abf4fa06c74743c03e0a1d3b7e182a98ced0dffd4c9f4"", ""10/dense_reference.npz"": ""5ddca5c79941441490cf9d82f06458f5e8d5c9e78f2b466599f35f899406c3c4"", ""10/gs_common_points.npz"": ""76892b0d35011176ca84d5e7da94251bc59be9e1a40b8d85e8e0fbd977cffb47"", ""15/covariance_verification.json"": ""5c4f21589cea8b5b4f24134ba3a4e07d39b0d20e62d4ad9ecaa5f74e0e79fe28"", ""15/dense_reference.npz"": ""2ba182044f7fd685795063cb516df0439f5a4a39d2e07498115ab12bac25a8b4"", ""15/gs_common_points.npz"": ""7d1a8b406f701dfece41962e98579fb37ef6d6c217c5c24c5467ccb7d5063872"", ""20/covariance_verification.json"": ""c313ae31127231bf5706d265879a92a8adafc16aefdddd2ab00d44d08e8b8377"", ""20/dense_reference.npz"": ""ccd406adc3f3dfdda3b3834a468e656419edb5cdecb38fcf37e8610f6225e445"", ""20/gs_common_points.npz"": ""3c22f62f8241c95eb859659faf3363fdb6d43679ab013d981e325082176e46fa"", ""22/covariance_verification.json"": ""e0e3fc99db509666e29d9142b9b36dc568fbd9cc1de0e08fc13aa1717f29d4dc"", ""22/dense_reference.npz"": ""cdcaf510470c8b65460a9d8666581fd1d0f87139f82d53003f5d1a28b9f7931c"", ""22/gs_common_points.npz"": ""5a16aec19a452afdb371f7ef3cb123bfccb064bc92c6fc0d02fc4e50c7c07dea"", ""29/covariance_verification.json"": ""b82943ee0d46459f761340e45909f59641d9c820349fe999bad8959446ce2e33"", ""29/dense_reference.npz"": ""8a6120841a44c06bbc66572c894c6b059dabdbc777f6ec1f7fbd0ea7cd6202e4"", ""29/gs_common_points.npz"": ""7654745c87dd5a1e6918fc11b6ab2507ad2bb83547640a904ddbd51ba92e3cd0"", ""7/covariance_verification.json"": ""bac0135b0c25b535dea35fda16515364d1e252679b95f4d341c553d576b392b0"", ""7/dense_reference.npz"": ""a1512356107f4b87655ebd913bea3f8cbc5a167a388b21175f498959c07fa33d"", ""7/gs_common_points.npz"": ""ccf0a52751d49bdb9912963e3624718fecae5b7a7463636a9e74435dee5c2b82""}"
+prediction_receipt,"""88d23e6f6ffb1af4c9326bf3afc4d50f9ead304d7ada58e9dc4b7a39bfc5f52b"""
+script,"""acacb1da6ba9a5f9707a9c7a1369ccc4042067dca9aba28fe91307f34dc88c87"""
+protocol,"""9d764aabcdbbc7012ccc4e94c74f0897268e62ae73ed6a5b7da0b3d5f312f35b"""
