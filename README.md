@@ -21,7 +21,9 @@ This project reconstructs time-varying 3D Gaussian surfaces and ranks **which Ga
 
 The score selects a review budget: inspecting scores ≥90 retrieved 9.55% / 9.43% of the 1,644 reference-high points; inspecting scores ≥50 retrieved 51.28% / 52.62% (adaptive / surface). A score of 95 means the 95th percentile of predicted risk.
 
-![Frame 10: camera RGB and projected geometric risk; below: observed high-reference frequency by score band on test frames 10 and 20](media/cook_spinach/risk_preview.png)
+![Synchronized camera-10 source RGB and surface-constrained GS risk map, frames 0 to 29](media/cook_spinach/cook_spinach_risk_preview.gif)
+
+[Watch at quarter speed](media/cook_spinach/cook_spinach_risk_slow.mp4) · [Original speed (30 fps)](media/cook_spinach/cook_spinach_risk_realtime.mp4) · [Frame 10 and risk-band chart](media/cook_spinach/risk_preview.png). Both panels show the same camera and timestamp; yellow is high risk and grey marks tiles without a projected centre. The slow video repeats the one-second sequence three times. [Spyder export script](export_cook_risk_video.py) · [Frame manifest](media/cook_spinach/risk_video_manifest.json).
 
 [Per-frame metrics](docs/cook_risk/reference_metrics.csv) · [All score bands](docs/cook_risk/band_rates.csv) · [3D point examples](docs/cook_risk/point_examples.csv) · [Open a scored LAS: adaptive](examples/results/cook_spinach_risk/dense_adaptive/frame_10.las) / [surface](examples/results/cook_spinach_risk/surface_adaptive/frame_10.las) · [Method and reproduction](docs/GEOMETRIC_RISK.md)
 

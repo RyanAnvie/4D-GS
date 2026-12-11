@@ -20,12 +20,14 @@ FRAME, CAMERA = 10, 10
 TILE = 4
 
 
-def make_figure():
-    cameras, (width, height) = original_cameras()
-    R, C, focal, pp, path = cameras[FRAME][CAMERA-1]
+def frame_panels(frame, camera, image_size, risk_dir):
+    width, height = image_size
+    R, C, focal, pp, path = camera
     with Image.open(path) as source:
         rgb = np.asarray(source.convert("RGB"))
-    cloud = laspy.read(RESULTS/"surface_adaptive"/f"frame_{FRAME:02d}.las")
+    if rgb.shape[:2] != (height, width):
+        raise ValueError(f"Image dimensions disagree with calibration: {path}")
+    cloud = laspy.read(risk_dir/f"frame_{frame:02d}.las")
     pc = (cloud.xyz-C) @ R.T
     ids = np.flatnonzero(pc[:, 2] > 1e-3)
     uv = pc[ids, :2]/pc[ids, 2:3]*focal + pp
@@ -43,6 +45,12 @@ def make_figure():
     mask = np.isfinite(tiles).any(axis=2)
     risk_map = np.full(mask.shape, np.nan)
     risk_map[mask] = np.nanmedian(tiles[mask], axis=1)
+    return rgb, risk_map
+
+
+def make_figure():
+    cameras, image_size = original_cameras()
+    rgb, risk_map = frame_panels(FRAME, cameras[FRAME][CAMERA-1], image_size, RESULTS/"surface_adaptive")
     fig = Figure(figsize=(WIDTH_CM/2.54, HEIGHT_CM/2.54), dpi=100, layout="constrained")
     FigureCanvasAgg(fig)
     grid = fig.add_gridspec(2, 2, height_ratios=[1.05, 1])

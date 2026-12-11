@@ -21,7 +21,9 @@
 
 风险分用于安排复核顺序：只查 90 分及以上的点，两版分别找出 1,644 个参考高 σ 点中的 9.55% 和 9.43%；从 50 分开始查，则分别找出 51.28% 和 52.62%。95 分表示预测风险位于基准的第 95 百分位。
 
-![第 10 帧原始画面与风险投影；下图为第 10、20 帧各分数段的参考高 σ 实测比例](media/cook_spinach/risk_preview.png)
+![相机 10 原始画面与表面约束版 GS 风险图逐帧同步播放，第 0 至 29 帧](media/cook_spinach/cook_spinach_risk_preview.gif)
+
+[观看 0.25 倍速版](media/cook_spinach/cook_spinach_risk_slow.mp4) · [观看原速版（30 fps）](media/cook_spinach/cook_spinach_risk_realtime.mp4) · [第 10 帧与分档核验图](media/cook_spinach/risk_preview.png)。左右对应同一相机、同一时刻；黄色表示高风险，灰色表示该格没有投影中心。慢放视频将原始 1 秒片段循环三遍。[Spyder 导出脚本](export_cook_risk_video.py) · [逐帧来源记录](media/cook_spinach/risk_video_manifest.json)。
 
 [逐帧指标](docs/cook_risk/reference_metrics.csv) · [各风险分档](docs/cook_risk/band_rates.csv) · [带 XYZ 的逐点示例](docs/cook_risk/point_examples.csv) · [普通增密 LAS](examples/results/cook_spinach_risk/dense_adaptive/frame_10.las) / [表面约束 LAS](examples/results/cook_spinach_risk/surface_adaptive/frame_10.las) · [方法与复现](docs/GEOMETRIC_RISK.md)
 
